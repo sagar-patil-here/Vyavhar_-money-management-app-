@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, TextInput, TouchableOpacity, FlatList, Modal, ScrollView, Dimensions, ActivityIndicator } from 'react-native'
+import { StyleSheet, Text, View, TextInput, TouchableOpacity, FlatList, Modal, ScrollView, Dimensions, ActivityIndicator, Alert } from 'react-native'
 import React, { useState, useEffect } from 'react'
 import { useTransactions } from '../Context/TransactionContext'
 import LinearGradient from 'react-native-linear-gradient'
@@ -8,7 +8,7 @@ import auth from '@react-native-firebase/auth';
 
 const PersonDetail = ({ route, navigation }) => {
   const { personId } = route.params;
-  const { getPerson, addTransaction, uniqueReasons } = useTransactions();
+  const { getPerson, addTransaction, deleteTransaction, uniqueReasons } = useTransactions();
   
   const person = getPerson(personId);
   
@@ -42,7 +42,6 @@ const PersonDetail = ({ route, navigation }) => {
             setTransactions(list);
             setLoading(false);
         }, error => {
-            console.error(error);
             setLoading(false);
         });
 
@@ -60,26 +59,51 @@ const PersonDetail = ({ route, navigation }) => {
     </View>
   );
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!amount) return;
-    addTransaction(person.id, amount, reason || 'No Reason');
-    setAmount('');
-    setReason('');
-    setShowReasons(false);
+    try {
+        await addTransaction(person.id, amount, reason || 'No Reason');
+        setAmount('');
+        setReason('');
+        setShowReasons(false);
+    } catch (e) {
+        Alert.alert("Error", e.message);
+    }
   };
 
-  const handleRepayment = () => {
+  const handleRepayment = async () => {
       if (!repayAmount) return;
-      // Add a negative transaction to deduct from total
-      // The addTransaction function automatically handles updating the total
-      // We pass a negative number.
-      // E.g. if I received money back, my "Receivable" amount decreases.
       const deduction = -Math.abs(parseFloat(repayAmount));
       const note = person.type === 'receivable' ? 'Received (Deduction)' : 'Paid Back (Deduction)';
       
-      addTransaction(person.id, deduction, note);
-      setRepayAmount('');
-      setRepayModalVisible(false);
+      try {
+          await addTransaction(person.id, deduction, note);
+          setRepayAmount('');
+          setRepayModalVisible(false);
+      } catch (e) {
+          Alert.alert("Error", e.message);
+      }
+  }
+
+  const handleDeleteTransaction = (transaction) => {
+      Alert.alert(
+          "Delete Entry",
+          "Are you sure you want to delete this entry? The amount will be reversed.",
+          [
+              { text: "Cancel", style: "cancel" },
+              { 
+                  text: "Delete", 
+                  style: 'destructive', 
+                  onPress: async () => {
+                      try {
+                          await deleteTransaction(person.id, transaction.id, transaction.amount);
+                      } catch (e) {
+                          Alert.alert("Error", e.message);
+                      }
+                  }
+              }
+          ]
+      );
   }
 
   const selectReason = (r) => {
@@ -90,7 +114,7 @@ const PersonDetail = ({ route, navigation }) => {
   const renderTransaction = ({ item }) => {
     const isDeduction = item.amount < 0;
     const badgeColor = isDeduction 
-        ? '#757575' // Grey for deductions
+        ? '#757575' 
         : (person.type === 'receivable' ? '#4caf50' : '#ef5350');
     
     return (
@@ -101,7 +125,12 @@ const PersonDetail = ({ route, navigation }) => {
                     {isDeduction ? '-' : ''}₹{Math.abs(item.amount)}
                 </Text>
             </View>
-            <Icon name={isDeduction ? "check-all" : "check-circle-outline"} size={20} color="#666" />
+            <TouchableOpacity 
+                onPress={() => handleDeleteTransaction(item)}
+                hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+            >
+                <Icon name={isDeduction ? "check-all" : "check-circle-outline"} size={22} color="#666" />
+            </TouchableOpacity>
         </View>
         
         <Text style={styles.taskTitle}>{item.reason}</Text>

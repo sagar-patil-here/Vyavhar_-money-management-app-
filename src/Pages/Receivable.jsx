@@ -6,26 +6,73 @@ import { useTransactions } from '../Context/TransactionContext'
 import { useNavigation } from '@react-navigation/native'
 
 const Receivable = () => {
-  const { persons, addPerson } = useTransactions();
+  const { persons, addPerson, deletePerson, renamePerson } = useTransactions();
   const navigation = useNavigation();
+  
+  // State for Add/Rename Modal
   const [modalVisible, setModalVisible] = useState(false);
-  const [newPersonName, setNewPersonName] = useState('');
+  const [personName, setPersonName] = useState('');
+  const [editingId, setEditingId] = useState(null);
+
+  // State for Long Press Menu Modal
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [selectedPerson, setSelectedPerson] = useState(null);
+
+  // State for Warning Modal
+  const [warningVisible, setWarningVisible] = useState(false);
+  const [warningMessage, setWarningMessage] = useState('');
 
   const items = persons.filter(p => p.type === 'receivable');
   const scrollY = useRef(new Animated.Value(0)).current;
 
-  const handleAddPerson = () => {
-    if (newPersonName.trim()) {
-      addPerson(newPersonName, 'receivable');
-      setNewPersonName('');
-      setModalVisible(false);
+  const handleSavePerson = async () => {
+    if (personName.trim()) {
+      try {
+        if (editingId) {
+            await renamePerson(editingId, personName);
+        } else {
+            await addPerson(personName, 'receivable');
+        }
+        // Only clear and close if successful
+        setPersonName('');
+        setEditingId(null);
+        setModalVisible(false);
+      } catch (e) {
+          // Show custom warning modal instead of Alert
+          setWarningMessage(`${e.message}\n\nPlease add a differentiator (e.g. "John - Work").`);
+          setWarningVisible(true);
+      }
     }
   };
+
+  const openRename = () => {
+      setMenuVisible(false); // Close menu
+      if (selectedPerson) {
+          setPersonName(selectedPerson.name);
+          setEditingId(selectedPerson.id);
+          setModalVisible(true); // Open edit modal
+      }
+  }
+
+  const handleDelete = () => {
+      setMenuVisible(false);
+      if (selectedPerson) {
+          deletePerson(selectedPerson.id);
+      }
+  }
+
+  const handleLongPress = (person) => {
+      setSelectedPerson(person);
+      setMenuVisible(true);
+  }
 
   const renderItem = ({ item }) => (
     <TouchableOpacity 
         style={styles.cardContainer}
         onPress={() => navigation.navigate('PersonDetail', { personId: item.id })}
+        onLongPress={() => handleLongPress(item)}
+        delayLongPress={500}
+        activeOpacity={0.7}
     >
       <View style={styles.card}>
         <View style={styles.iconContainer}>
@@ -77,9 +124,21 @@ const Receivable = () => {
                 <Text style={styles.emptySubText}>Tap + to add a person to receive money from.</Text>
             </View>
         }
+        ListFooterComponent={
+            items.length > 0 && (
+                <Text style={styles.footerHint}>Hold person name for more options</Text>
+            )
+        }
       />
 
-      <TouchableOpacity style={styles.fabContainer} onPress={() => setModalVisible(true)}>
+      <TouchableOpacity 
+        style={styles.fabContainer} 
+        onPress={() => {
+            setEditingId(null);
+            setPersonName('');
+            setModalVisible(true);
+        }}
+      >
         <LinearGradient
           colors={['#4caf50', '#2e7d32']}
           style={styles.fab}
@@ -88,33 +147,91 @@ const Receivable = () => {
         </LinearGradient>
       </TouchableOpacity>
 
-      {/* Add Person Modal */}
+      {/* Add/Edit Person Modal */}
       <Modal
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         visible={modalVisible}
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
-                <Text style={styles.modalTitle}>Add New Person</Text>
+                <Text style={styles.modalTitle}>
+                    {editingId ? 'Rename Person' : 'Add New Person'}
+                </Text>
                 <TextInput
                     style={styles.input}
                     placeholder="Enter Name"
-                    value={newPersonName}
-                    onChangeText={setNewPersonName}
+                    value={personName}
+                    onChangeText={setPersonName}
                     autoFocus
                 />
                 <View style={styles.modalButtons}>
                     <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.cancelBtn}>
                         <Text style={styles.cancelText}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={handleAddPerson} style={styles.saveBtn}>
+                    <TouchableOpacity onPress={handleSavePerson} style={styles.saveBtn}>
                         <Text style={styles.saveText}>Save</Text>
                     </TouchableOpacity>
                 </View>
             </View>
         </View>
+      </Modal>
+
+      {/* Warning Modal */}
+      <Modal
+        animationType="fade"
+        transparent={true}
+        visible={warningVisible}
+        onRequestClose={() => setWarningVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+            <View style={styles.warningModalContent}>
+                <Icon name="alert-circle-outline" size={50} color="#ffa726" style={{marginBottom: 15}} />
+                <Text style={styles.warningTitle}>Duplicate Name</Text>
+                <Text style={styles.warningMessage}>{warningMessage}</Text>
+                <TouchableOpacity 
+                    style={styles.warningBtn} 
+                    onPress={() => setWarningVisible(false)}
+                >
+                    <Text style={styles.warningBtnText}>OK, Got it</Text>
+                </TouchableOpacity>
+            </View>
+        </View>
+      </Modal>
+
+      {/* Custom Menu Modal (Action Sheet Style) */}
+      <Modal
+        animationType="fade"
+        transparent={true}
+        visible={menuVisible}
+        onRequestClose={() => setMenuVisible(false)}
+      >
+        <TouchableOpacity 
+            style={styles.menuOverlay} 
+            activeOpacity={1} 
+            onPress={() => setMenuVisible(false)}
+        >
+            <View style={styles.menuContent}>
+                <Text style={styles.menuTitle}>Manage {selectedPerson?.name}</Text>
+                
+                <TouchableOpacity style={styles.menuItem} onPress={openRename}>
+                    <View style={styles.menuIconBox}>
+                        <Icon name="pencil" size={22} color="#333" />
+                    </View>
+                    <Text style={styles.menuText}>Rename Person</Text>
+                </TouchableOpacity>
+
+                <View style={styles.divider} />
+
+                <TouchableOpacity style={styles.menuItem} onPress={handleDelete}>
+                    <View style={[styles.menuIconBox, { backgroundColor: '#ffebee' }]}>
+                        <Icon name="trash-can-outline" size={22} color="#c62828" />
+                    </View>
+                    <Text style={[styles.menuText, { color: '#c62828' }]}>Delete Person</Text>
+                </TouchableOpacity>
+            </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   )
@@ -229,7 +346,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 5,
-    zIndex: 1000, // Ensure it's clickable
+    zIndex: 1000, 
   },
   fab: {
     width: 60,
@@ -300,5 +417,92 @@ const styles = StyleSheet.create({
       color: '#aaa',
       textAlign: 'center',
       marginTop: 5,
+  },
+  footerHint: {
+      textAlign: 'center',
+      color: '#bbb',
+      fontSize: 12,
+      marginTop: 20,
+      marginBottom: 40,
+  },
+  // Menu Styles
+  menuOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.5)',
+      justifyContent: 'flex-end',
+  },
+  menuContent: {
+      backgroundColor: 'white',
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      padding: 24,
+      paddingBottom: 40,
+      elevation: 20,
+  },
+  menuTitle: {
+      fontSize: 18,
+      fontWeight: 'bold',
+      color: '#aaa',
+      marginBottom: 20,
+      textAlign: 'center',
+  },
+  menuItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+  },
+  menuIconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: '#f5f5f5',
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginRight: 15,
+  },
+  menuText: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: '#333',
+  },
+  divider: {
+      height: 1,
+      backgroundColor: '#f0f0f0',
+      marginVertical: 10,
+  },
+  // Warning Modal Styles
+  warningModalContent: {
+      backgroundColor: 'white',
+      borderRadius: 20,
+      padding: 30,
+      alignItems: 'center',
+      elevation: 10,
+      width: '85%',
+      alignSelf: 'center',
+  },
+  warningTitle: {
+      fontSize: 20,
+      fontWeight: 'bold',
+      color: '#333',
+      marginBottom: 10,
+  },
+  warningMessage: {
+      fontSize: 16,
+      color: '#666',
+      textAlign: 'center',
+      marginBottom: 25,
+      lineHeight: 22,
+  },
+  warningBtn: {
+      backgroundColor: '#ffa726',
+      paddingVertical: 12,
+      paddingHorizontal: 30,
+      borderRadius: 25,
+      elevation: 2,
+  },
+  warningBtnText: {
+      color: 'white',
+      fontWeight: 'bold',
+      fontSize: 16,
   }
 })

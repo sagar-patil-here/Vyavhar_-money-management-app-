@@ -4,6 +4,7 @@ import Login from './src/Pages/Login.jsx';
 import { createStackNavigator } from '@react-navigation/stack';
 import Homepage from './src/Pages/Homepage.jsx'
 import PersonDetail from './src/Pages/PersonDetail.jsx';
+import Suggestion from './src/Pages/Suggestion.jsx';
 import { NavigationContainer } from '@react-navigation/native';
 import auth from '@react-native-firebase/auth';
 import { TransactionProvider } from './src/Context/TransactionContext';
@@ -48,6 +49,7 @@ const App = () => {
                 initialParams={{ result: user.displayName || user.email || 'User' }}
               />
               <Stack.Screen name="PersonDetail" component={PersonDetail} />
+              <Stack.Screen name="Suggestion" component={Suggestion} />
             </>
           )}
         </Stack.Navigator>

@@ -1,5 +1,5 @@
-import { StyleSheet, Text, View, TouchableOpacity, StatusBar, Dimensions } from 'react-native'
-import React, { useState, useEffect } from 'react'
+import { StyleSheet, Text, View, TouchableOpacity, StatusBar, Dimensions, Modal, Animated, Linking } from 'react-native'
+import React, { useState, useRef } from 'react'
 import Receivable from './Receivable'
 import Payable from './Payable'
 import auth from '@react-native-firebase/auth'
@@ -8,15 +8,19 @@ import LinearGradient from 'react-native-linear-gradient'
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons'
 
 const { width } = Dimensions.get('window');
+const SIDEBAR_WIDTH = width * 0.75;
 
 const Homepage = ({ route, navigation }) => {
-  const [activeTab, setActiveTab] = useState('receivable'); // 'receivable' | 'payable'
+  const [activeTab, setActiveTab] = useState('receivable'); 
+  const [sidebarVisible, setSidebarVisible] = useState(false);
+  const slideAnim = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
   
-  // Get user from params OR direct from firebase (for auto-login persistence)
+  // Get user from params OR direct from firebase
   const currentUser = auth().currentUser;
   const paramUser = route.params?.result;
   
   let displayUser = 'Guest';
+  let userEmail = '';
   let isGuest = true;
 
   if (currentUser) {
@@ -24,11 +28,11 @@ const Homepage = ({ route, navigation }) => {
       displayUser = 'Guest User';
       isGuest = true;
     } else {
-      displayUser = currentUser.displayName || currentUser.email || 'User';
+      displayUser = currentUser.displayName || 'User';
+      userEmail = currentUser.email;
       isGuest = false;
     }
   } else if (paramUser) {
-    // Fallback if auth state is slightly delayed but params exist (unlikely with new App.tsx flow)
     displayUser = paramUser;
     isGuest = paramUser === 'Guest User';
   }
@@ -43,10 +47,37 @@ const Homepage = ({ route, navigation }) => {
         }
       }
       await auth().signOut(); 
-      // App.tsx listener will handle navigation to Login
     } catch (e) {
-      console.log('Logout Error:', e);
+      // Handle logout error silently
     }
+  }
+
+  const toggleSidebar = (show) => {
+      if (show) {
+          setSidebarVisible(true);
+          Animated.timing(slideAnim, {
+              toValue: 0,
+              duration: 300,
+              useNativeDriver: true,
+          }).start();
+      } else {
+          Animated.timing(slideAnim, {
+              toValue: -SIDEBAR_WIDTH,
+              duration: 300,
+              useNativeDriver: true,
+          }).start(() => {
+              setSidebarVisible(false);
+          });
+      }
+  }
+
+  const openSuggestionPage = () => {
+      toggleSidebar(false);
+      navigation.navigate('Suggestion');
+  }
+
+  const openGithub = () => {
+      Linking.openURL('https://github.com/sagar-patil-here');
   }
 
   return (
@@ -60,17 +91,19 @@ const Homepage = ({ route, navigation }) => {
         start={{x: 0, y: 0}} end={{x: 1, y: 1}}
       >
         <View style={styles.headerContent}>
-          <View style={styles.userInfo}>
-            <View style={styles.avatarContainer}>
-              <Icon name="account" size={30} color="#4c669f" />
+          <TouchableOpacity onPress={() => toggleSidebar(true)}>
+            <View style={styles.userInfo}>
+                <View style={styles.avatarContainer}>
+                <Icon name="account" size={30} color="#4c669f" />
+                </View>
+                <View>
+                <Text style={styles.greeting}>Welcome back,</Text>
+                <Text style={styles.username}>
+                    {displayUser.includes('@') ? displayUser.split('@')[0] : displayUser}
+                </Text>
+                </View>
             </View>
-            <View>
-              <Text style={styles.greeting}>Welcome back,</Text>
-              <Text style={styles.username}>
-                {displayUser.includes('@') ? displayUser.split('@')[0] : displayUser}
-              </Text>
-            </View>
-          </View>
+          </TouchableOpacity>
           
           <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
             <Icon name="logout" size={24} color="white" />
@@ -113,6 +146,67 @@ const Homepage = ({ route, navigation }) => {
       <View style={styles.contentContainer}>
         {activeTab === 'receivable' ? <Receivable /> : <Payable />}
       </View>
+
+      {/* Sidebar Modal */}
+      <Modal
+        transparent={true}
+        visible={sidebarVisible}
+        onRequestClose={() => toggleSidebar(false)}
+        animationType="none"
+      >
+        <View style={styles.modalOverlay}>
+            <TouchableOpacity 
+                style={styles.modalBackdrop} 
+                activeOpacity={1} 
+                onPress={() => toggleSidebar(false)} 
+            />
+            <Animated.View style={[styles.sidebar, { transform: [{ translateX: slideAnim }] }]}>
+                {/* Sidebar Header */}
+                <LinearGradient 
+                    colors={['#4c669f', '#3b5998']} 
+                    style={styles.sidebarHeader}
+                >
+                    <View style={styles.sidebarAvatar}>
+                        <Text style={styles.sidebarInitials}>{displayUser.charAt(0).toUpperCase()}</Text>
+                    </View>
+                    <Text style={styles.sidebarName}>{displayUser}</Text>
+                    <Text style={styles.sidebarEmail}>{userEmail || 'No email linked'}</Text>
+                </LinearGradient>
+
+                {/* Sidebar Menu */}
+                <View style={styles.sidebarContent}>
+                    
+                    {/* Option 1: Suggestions (Navigates to Page) */}
+                    <View style={styles.menuGroup}>
+                        <TouchableOpacity 
+                            style={styles.menuItem} 
+                            onPress={openSuggestionPage}
+                        >
+                            <Icon name="message-draw" size={24} color="#333" />
+                            <Text style={styles.menuText}>Any Suggestion?</Text>
+                            <Icon name="chevron-right" size={20} color="#999" style={{marginLeft: 'auto'}} />
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Option 2: Connect Developer */}
+                    <TouchableOpacity style={styles.menuItem} onPress={openGithub}>
+                        <Icon name="github" size={24} color="#333" />
+                        <View style={{marginLeft: 15}}>
+                            <Text style={styles.menuText}>Connect to Developer</Text>
+                            
+                        </View>
+                        <Icon name="open-in-new" size={18} color="#999" style={{marginLeft: 'auto'}} />
+                    </TouchableOpacity>
+
+                </View>
+
+                {/* Footer */}
+                <View style={styles.sidebarFooter}>
+                    <Text style={styles.footerVersion}>Version 1.0.0</Text>
+                </View>
+            </Animated.View>
+        </View>
+      </Modal>
     </View>
   )
 }
@@ -202,5 +296,91 @@ const styles = StyleSheet.create({
     flex: 1,
     marginTop: -20, // Overlap effect
     marginHorizontal: 10,
+  },
+  
+  // Sidebar Styles
+  modalOverlay: {
+      flex: 1,
+      flexDirection: 'row',
+  },
+  modalBackdrop: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+      backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  sidebar: {
+      width: SIDEBAR_WIDTH,
+      height: '100%',
+      backgroundColor: 'white',
+      elevation: 20,
+      shadowColor: '#000',
+      shadowOffset: { width: 5, height: 0 },
+      shadowOpacity: 0.5,
+      shadowRadius: 10,
+  },
+  sidebarHeader: {
+      padding: 20,
+      paddingTop: 50,
+      alignItems: 'center',
+  },
+  sidebarAvatar: {
+      width: 70,
+      height: 70,
+      borderRadius: 35,
+      backgroundColor: 'white',
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 10,
+  },
+  sidebarInitials: {
+      fontSize: 30,
+      fontWeight: 'bold',
+      color: '#3b5998',
+  },
+  sidebarName: {
+      color: 'white',
+      fontSize: 18,
+      fontWeight: 'bold',
+  },
+  sidebarEmail: {
+      color: '#dbeafe',
+      fontSize: 12,
+  },
+  sidebarContent: {
+      padding: 20,
+  },
+  menuGroup: {
+      marginBottom: 20,
+  },
+  menuItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 15,
+      borderBottomWidth: 1,
+      borderBottomColor: '#f0f0f0',
+  },
+  menuText: {
+      fontSize: 16,
+      fontWeight: '500',
+      color: '#333',
+      marginLeft: 15,
+  },
+  menuSubText: {
+      fontSize: 12,
+      color: '#888',
+  },
+  sidebarFooter: {
+      marginTop: 'auto',
+      padding: 20,
+      alignItems: 'center',
+      borderTopWidth: 1,
+      borderTopColor: '#f0f0f0',
+  },
+  footerVersion: {
+      color: '#aaa',
+      fontSize: 12,
   }
 })
